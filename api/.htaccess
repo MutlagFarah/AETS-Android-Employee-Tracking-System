@@ -1,0 +1,6 @@
+# يمنع Apache من حذف Authorization header قبل ما يوصل PHP
+CGIPassAuth On
+
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

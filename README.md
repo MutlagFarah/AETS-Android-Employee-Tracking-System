@@ -1,6 +1,6 @@
-# AETS — Employee Attendance and Tracking System
+# AETS — Android Employee Tracking System
 
-GPS-based attendance and field-task tracking for a company that works across several sites. It has two parts: a Flutter mobile app that employees and supervisors use in the field, and a PHP + MySQL web dashboard that admins use on a desktop.
+AETS (Android Employee Tracking System) is a GPS-based attendance and field-task tracking system for a company that works across several sites. It has two parts: a Flutter mobile app that employees and supervisors use in the field, and a PHP + MySQL web dashboard that admins use on a desktop.
 
 Built as a two-person graduation project (AETS).
 
@@ -33,10 +33,9 @@ Web dashboard:
 
 1. Every branch in `locations` has its own latitude and longitude. A user is attached to a branch through `users.location_id`, and an employee's attendance row is linked to the branch through that user.
 2. When the app records attendance it sends the device coordinates, which are stored on the attendance row (`attendance.lat`, `attendance.lng`).
-3. `haversineDistance()` in `attendance.php` computes the great-circle distance in metres between the recorded position and the branch position (Earth radius 6,371,000 m), and compares it to a radius: `$allowed_radius = 100` (metres). The attendance log shows the distance for each record and a within-range / out-of-range label.
-4. The Locations page also stores a per-branch `radius` when a site is created, and the mobile app knows the `outside_geofence` error code together with the site name, so a check-in made too far from the assigned site can be refused and the employee told which site they were expected at.
-
-Steps 3 and 4 are the two halves of the same idea: the dashboard reports the distance, the API refuses the check-in.
+3. On check-in, `api/attendance.php` joins the employee to their branch, takes the branch latitude, longitude and `radius` (100 m when the column is null), and computes the great-circle distance between that point and the coordinates the phone sent, using the haversine formula on an Earth radius of 6,371,000 m.
+4. If the distance is larger than the branch radius the check-in is refused with `code: outside_geofence` and the site name, so the app can tell the employee which site they were expected at. Inside the radius the row is written with the coordinates and a `present` / `late` status taken from the company check-in time and the late threshold.
+5. The dashboard does the same calculation for display: `haversineDistance()` in `attendance.php` compares every record against the branch position with a 100 m radius and shows the distance plus a within-range / out-of-range label in the attendance log.
 
 ## Stack
 
@@ -61,7 +60,18 @@ Steps 3 and 4 are the two halves of the same idea: the dashboard reports the dis
 │   └── screens/                employee tabs, task detail, chat, profile, contacts
 ├── test/widget_test.dart
 ├── android/  ios/  web/        platform projects
-├── *.php                       PHP dashboard + API layer
+├── api/                        JSON API the mobile app talks to
+│   ├── .htaccess               passes the Authorization header through to PHP
+│   ├── db.php                  PDO connection used by home.php
+│   ├── auth_helper.php         reads the Bearer token from the request headers
+│   ├── login.php               app sign-in, issues the api_token
+│   ├── home.php                home summary for one employee
+│   ├── attendance.php          today, history, check-in, check-out
+│   ├── tasks.php               task list, task update, proof image upload
+│   ├── messages.php            conversations, chat history, send
+│   ├── get_contacts.php        everyone the user can message
+│   └── uploads/tasks/          proof images written at runtime (not committed)
+├── *.php                       PHP dashboard
 │   ├── config.php              database connection and shared page chrome
 │   ├── config.example.php      the same connection block with empty values
 │   ├── config_lang.php         Arabic / English dictionary
@@ -94,9 +104,12 @@ The dump creates `users`, `locations`, `attendance`, `tasks`, `messages` and `co
 
 ### 2. Backend
 
-1. Copy the PHP files into your web root, for example `htdocs/appemp/` with XAMPP.
+1. Copy the PHP files into your web root, for example `htdocs/appemp/`, and keep the `api/` folder inside it, so the app's `<host>/api/...` URLs resolve to `htdocs/appemp/api/`.
 2. Open `config.php` and set `$host`, `$dbname`, `$username` and `$password`. `config.example.php` shows the same block with empty values.
-3. Start Apache and open `http://localhost/appemp/login.php`. The dashboard accepts `admin` and `supervisor` accounts only.
+3. Set the same four values in the six API files that open their own connection: `api/db.php`, `api/login.php`, `api/get_contacts.php`, `api/attendance.php`, `api/tasks.php`, `api/messages.php`.
+4. Make `api/uploads/tasks/` writable by the web server; that is where proof images are written.
+5. `api/.htaccess` needs Apache with `mod_rewrite` (and `CGIPassAuth` on) so the `Authorization` header reaches PHP. On nginx, pass that header through yourself.
+6. Start Apache and open `http://localhost/appemp/login.php`. The dashboard accepts `admin` and `supervisor` accounts only.
 
 Demo accounts from the dump (password `password123` for all four):
 
@@ -147,13 +160,33 @@ Keep `localhost` for the web build or an emulator on the same machine. On a phys
 - **Locations** (`locations.php`) — branches, with a map to pick the coordinates and a geocoder to search for an address.
 - **Settings** (`settings.php`) — company check-in and check-out time, late threshold, and the signed-in user's password.
 
+## API endpoints
+
+The app calls JSON under `<host>/api/`. Everything is answered as `{"status": "success" | "error", ...}`.
+
+| Endpoint | Call | What it does |
+| --- | --- | --- |
+| `login.php` | `POST` JSON `{email, password}` | Checks the password against `users.password_hash`, refuses roles other than `employee` and `supervisor`, creates an `api_token` (32 random bytes, hex) if the account has none, and returns `user` with `id`, `name`, `email`, `role` and `api_token`. |
+| `home.php` | `GET`, `Authorization: Bearer <api_token>` | Resolves the user from the token and returns `user_name`, today's attendance row and a count of tasks per status. |
+| `attendance.php` | `GET`/`POST` with `action=today`, `history`, `check_in`, `check_out` and `user_id` | `today` returns whether the user is checked in and out plus the times, `history` the last seven records, `check_in` takes `lat`/`lng`, runs the geofence check and writes the row, `check_out` closes it. |
+| `tasks.php` | `GET` with `action=get_tasks&user_id` | The employee's tasks with status, worker report and an absolute URL for the proof image when there is one. |
+| `tasks.php` | `POST` with `action=update_task&user_id`, body `{task_id, status, worker_report}` or multipart with `task_image` | Checks the task belongs to that employee, then saves the status and report. Proof images must be JPG, PNG or WEBP and at most 5 MB; they land in `api/uploads/tasks/`. |
+| `messages.php` | `GET` with `action=get_conversations&user_id` | Conversation list with the last message, its time and an unread flag. |
+| `messages.php` | `GET` with `action=get_chat&user_id&other_user_id` | The full thread in time order, and marks the incoming side as read. |
+| `messages.php` | `POST` with `action=send_message&user_id`, body `{receiver_id, content}` | Stores a new message. |
+| `get_contacts.php` | `GET`, `Authorization: Bearer <api_token>` | Every user except the caller, as `id`, `name`, `role`. |
+
+`auth_helper.php` pulls the bearer token out of the request headers, `db.php` holds the PDO connection used by `home.php`, and `.htaccess` keeps Apache from dropping the `Authorization` header before PHP sees it.
+
 ## Known gaps in this snapshot
 
-- The mobile app talks to JSON endpoints under `<host>/api/` (`login.php`, `tasks.php`, `attendance.php`, `messages.php`, `home.php`, `get_contacts.php`). The PHP files in this repository are the dashboard pages, which render HTML with session login; the API layer they call is not included here, so the app cannot talk to a fresh checkout on its own.
-- The dump has no `radius` column on `locations` and no `task_image` column on `tasks`, although `locations.php` and `tasks.php` write both. The exported schema is slightly behind the database the dashboard was developed against.
+- `lib/services/api_service.dart` and the screens in `lib/screens/` are an earlier client generation. They expect a different contract from the API above: they read the token from `data['data']['api_token']` while `login.php` returns `user`, and they call `tasks.php`, `attendance.php` and `messages.php` without the `action` parameter. The flow the app actually starts with (`lib/login_screen.dart` and `lib/screens/employee/`) matches the endpoints above.
+- `attendance.php`, `tasks.php` and `messages.php` identify the caller by the `user_id` query parameter alone and do not check the bearer token, so anyone who knows a user id can act as that user. Worth closing before this runs anywhere real.
 - The supervisor home screen in the app is still a placeholder.
+- The schema shipped here adds two columns the code needs and the original export did not have: `locations.radius` and `tasks.task_image`.
 
 ## Notes
 
 - Sample data only: the names, emails, coordinates and messages in `company_system_db.sql` are invented.
-- `config.php` holds placeholders; no real credentials are in this repository.
+- `config.php` and the six API files hold placeholders; no real credentials are in this repository.
+- `api/uploads/tasks/` is kept out of git: the images written there are whatever employees uploaded.

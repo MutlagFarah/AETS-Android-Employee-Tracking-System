@@ -74,6 +74,7 @@ CREATE TABLE `locations` (
   `address` varchar(255) DEFAULT NULL,
   `latitude` decimal(10,8) DEFAULT NULL,
   `longitude` decimal(11,8) DEFAULT NULL,
+  `radius` int(11) NOT NULL DEFAULT 100,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -82,9 +83,9 @@ CREATE TABLE `locations` (
 -- Coordinates are placeholders. Set the real ones from the Locations page.
 --
 
-INSERT INTO `locations` (`id`, `name`, `address`, `latitude`, `longitude`, `created_at`) VALUES
-(1, 'Sample Head Office', 'Sample address 1', 0.00000000, 0.00000000, '2026-01-05 05:48:37'),
-(2, 'Sample Branch Office', 'Sample address 2', 0.00000000, 0.00000000, '2026-01-05 05:48:37');
+INSERT INTO `locations` (`id`, `name`, `address`, `latitude`, `longitude`, `radius`, `created_at`) VALUES
+(1, 'Sample Head Office', 'Sample address 1', 0.00000000, 0.00000000, 100, '2026-01-05 05:48:37'),
+(2, 'Sample Branch Office', 'Sample address 2', 0.00000000, 0.00000000, 150, '2026-01-05 05:48:37');
 
 -- --------------------------------------------------------
 
@@ -123,6 +124,7 @@ CREATE TABLE `tasks` (
   `assigned_by` int(11) NOT NULL,
   `status` enum('pending','in_progress','completed','issue') DEFAULT 'pending',
   `worker_report` text DEFAULT NULL,
+  `task_image` varchar(255) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -131,9 +133,9 @@ CREATE TABLE `tasks` (
 -- Sample data for table `tasks`
 --
 
-INSERT INTO `tasks` (`id`, `title`, `description`, `assigned_to`, `assigned_by`, `status`, `worker_report`, `created_at`, `updated_at`) VALUES
-(1, 'Service the standby generator', 'Check the filters and change the oil.', 3, 2, 'completed', 'Oil changed, no problems found.', '2026-01-05 05:48:37', '2026-01-05 05:48:37'),
-(2, 'Run network cabling to the second floor', 'Pull and terminate the cables for the new desks.', 4, 2, 'in_progress', 'About 50% of the runs are done.', '2026-01-05 05:48:37', '2026-01-05 05:48:37');
+INSERT INTO `tasks` (`id`, `title`, `description`, `assigned_to`, `assigned_by`, `status`, `worker_report`, `task_image`, `created_at`, `updated_at`) VALUES
+(1, 'Service the standby generator', 'Check the filters and change the oil.', 3, 2, 'completed', 'Oil changed, no problems found.', NULL, '2026-01-05 05:48:37', '2026-01-05 05:48:37'),
+(2, 'Run network cabling to the second floor', 'Pull and terminate the cables for the new desks.', 4, 2, 'in_progress', 'About 50% of the runs are done.', NULL, '2026-01-05 05:48:37', '2026-01-05 05:48:37');
 
 -- --------------------------------------------------------
 
