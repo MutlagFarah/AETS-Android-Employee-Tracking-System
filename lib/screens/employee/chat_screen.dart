@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../config/api_config.dart';
+import '../../services/session.dart';
 
 class ChatScreen extends StatefulWidget {
   final Map<String, dynamic> user;
@@ -40,7 +41,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final uri = Uri.parse('$_baseUrl?action=get_chat&user_id=$userId&other_user_id=$contactId');
     
     try {
-      final response = await http.get(uri, headers: {'Content-Type': 'application/json'});
+      final response = await http.get(uri,
+          headers: await Session.authHeaders(fallbackToken: widget.user['api_token']?.toString()));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['status'] == 'success') {
@@ -86,7 +88,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final response = await http.post(
         uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: await Session.authHeaders(fallbackToken: widget.user['api_token']?.toString()),
         body: jsonEncode({
           'receiver_id': widget.contact['contact_id'],
           'content': text,

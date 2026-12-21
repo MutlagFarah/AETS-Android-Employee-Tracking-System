@@ -164,24 +164,26 @@ Keep `localhost` for the web build or an emulator on the same machine. On a phys
 
 The app calls JSON under `<host>/api/`. Everything is answered as `{"status": "success" | "error", ...}`.
 
+Every endpoint except `login.php` requires `Authorization: Bearer <api_token>` with the token returned at login. The server looks the caller up by that token and takes the user id from it; a `user_id` in the URL or body is ignored. A missing or unknown token answers `{"status": "error", "message": "Unauthorized"}` and does nothing else.
+
 | Endpoint | Call | What it does |
 | --- | --- | --- |
 | `login.php` | `POST` JSON `{email, password}` | Checks the password against `users.password_hash`, refuses roles other than `employee` and `supervisor`, creates an `api_token` (32 random bytes, hex) if the account has none, and returns `user` with `id`, `name`, `email`, `role` and `api_token`. |
 | `home.php` | `GET`, `Authorization: Bearer <api_token>` | Resolves the user from the token and returns `user_name`, today's attendance row and a count of tasks per status. |
-| `attendance.php` | `GET`/`POST` with `action=today`, `history`, `check_in`, `check_out` and `user_id` | `today` returns whether the user is checked in and out plus the times, `history` the last seven records, `check_in` takes `lat`/`lng`, runs the geofence check and writes the row, `check_out` closes it. |
-| `tasks.php` | `GET` with `action=get_tasks&user_id` | The employee's tasks with status, worker report and an absolute URL for the proof image when there is one. |
-| `tasks.php` | `POST` with `action=update_task&user_id`, body `{task_id, status, worker_report}` or multipart with `task_image` | Checks the task belongs to that employee, then saves the status and report. Proof images must be JPG, PNG or WEBP and at most 5 MB; they land in `api/uploads/tasks/`. |
-| `messages.php` | `GET` with `action=get_conversations&user_id` | Conversation list with the last message, its time and an unread flag. |
-| `messages.php` | `GET` with `action=get_chat&user_id&other_user_id` | The full thread in time order, and marks the incoming side as read. |
-| `messages.php` | `POST` with `action=send_message&user_id`, body `{receiver_id, content}` | Stores a new message. |
+| `attendance.php` | `GET`/`POST` with `action=today`, `history`, `check_in`, `check_out`, Bearer token | `today` returns whether the user is checked in and out plus the times, `history` the last seven records, `check_in` takes `lat`/`lng`, runs the geofence check and writes the row, `check_out` closes it. |
+| `tasks.php` | `GET` with `action=get_tasks`, Bearer token | The employee's tasks with status, worker report and an absolute URL for the proof image when there is one. |
+| `tasks.php` | `POST` with `action=update_task`, Bearer token, body `{task_id, status, worker_report}` or multipart with `task_image` | Checks the task belongs to that employee, then saves the status and report. Proof images must be JPG, PNG or WEBP and at most 5 MB; they land in `api/uploads/tasks/`. |
+| `messages.php` | `GET` with `action=get_conversations`, Bearer token | Conversation list with the last message, its time and an unread flag. |
+| `messages.php` | `GET` with `action=get_chat&other_user_id`, Bearer token | The full thread in time order, and marks the incoming side as read. |
+| `messages.php` | `POST` with `action=send_message`, Bearer token, body `{receiver_id, content}` | Stores a new message. |
 | `get_contacts.php` | `GET`, `Authorization: Bearer <api_token>` | Every user except the caller, as `id`, `name`, `role`. |
 
-`auth_helper.php` pulls the bearer token out of the request headers, `db.php` holds the PDO connection used by `home.php`, and `.htaccess` keeps Apache from dropping the `Authorization` header before PHP sees it.
+`auth_helper.php` pulls the bearer token out of the request headers and resolves it to a user (`requireAuthUser()`), `db.php` holds the PDO connection used by `home.php`, and `.htaccess` keeps Apache from dropping the `Authorization` header before PHP sees it. The app sends that header from `lib/services/session.dart`, which reads the token `login.php` returned and saved at sign-in.
 
 ## Known gaps in this snapshot
 
-- `lib/services/api_service.dart` and the screens in `lib/screens/` are an earlier client generation. They expect a different contract from the API above: they read the token from `data['data']['api_token']` while `login.php` returns `user`, and they call `tasks.php`, `attendance.php` and `messages.php` without the `action` parameter. The flow the app actually starts with (`lib/login_screen.dart` and `lib/screens/employee/`) matches the endpoints above.
-- `attendance.php`, `tasks.php` and `messages.php` identify the caller by the `user_id` query parameter alone and do not check the bearer token, so anyone who knows a user id can act as that user. Worth closing before this runs anywhere real.
+- `lib/services/api_service.dart` and the screens in `lib/screens/` are an earlier client generation. They expect a different contract from the API above: they read the token from `data['data']['api_token']` while `login.php` returns `user`, they call `tasks.php`, `attendance.php` and `messages.php` without the `action` parameter, and they send no `Authorization` header, so those calls would now be refused as unauthorised as well. The flow the app actually starts with (`lib/login_screen.dart` and `lib/screens/employee/`) matches the endpoints above and does send the token.
+- `attendance.php`, `tasks.php` and `messages.php` used to identify the caller by the `user_id` query parameter alone. They now require the bearer token and take the user from it, like `home.php` and `get_contacts.php` already did, and the app sends that token on every one of those calls. `user_id` is still sent by the app but is ignored by the server.
 - The supervisor home screen in the app is still a placeholder.
 - The schema shipped here adds two columns the code needs and the original export did not have: `locations.radius` and `tasks.task_image`.
 

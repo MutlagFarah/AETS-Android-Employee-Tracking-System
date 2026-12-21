@@ -24,6 +24,8 @@ $options = [
     PDO::ATTR_EMULATE_PREPARES   => false,
 ];
 
+require_once __DIR__ . '/auth_helper.php';
+
 try {
     $pdo = new PDO($dsn, $user, $pass, $options);
 } catch (\PDOException $e) {
@@ -33,13 +35,16 @@ try {
 
 // ================= قراءة المتغيرات من الرابط والطلب =================
 $action = $_GET['action'] ?? '';
-$user_id = $_GET['user_id'] ?? null; 
 $postData = json_decode(file_get_contents('php://input'), true);
 
-if (!$user_id) {
-    echo json_encode(['status' => 'error', 'message' => 'رقم المستخدم (user_id) مفقود']);
+// The caller is identified by the bearer token, never by a user_id in the URL.
+$auth_user = requireAuthUser($pdo);
+if ($auth_user === null) {
+    echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
     exit;
 }
+$user_id = (int) $auth_user['id'];
+
 
 // ================= إعدادات الوقت =================
 date_default_timezone_set('Africa/Khartoum');

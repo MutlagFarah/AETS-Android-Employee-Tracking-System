@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../config/api_config.dart';
+import '../../services/session.dart';
 
 class TaskDetailScreen extends StatefulWidget {
   final Map<String, dynamic> task;
@@ -56,7 +57,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     try {
       final response = await http.post(
         uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: await Session.authHeaders(fallbackToken: widget.user['api_token']?.toString()),
         body: jsonEncode({
           'task_id': widget.task['id'],
           'status': _dbStatus,

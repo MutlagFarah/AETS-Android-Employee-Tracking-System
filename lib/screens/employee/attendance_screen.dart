@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import '../../config/api_config.dart';
+import '../../services/session.dart';
 
 class AttendanceScreen extends StatefulWidget {
   final Map<String, dynamic> user;
@@ -34,15 +35,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     if (mounted) setState(() => _isLoading = false);
   }
 
-  Map<String, String> _getHeaders() {
-    return {'Content-Type': 'application/json'};
+  Future<Map<String, String>> _getHeaders() {
+    return Session.authHeaders(fallbackToken: widget.user['api_token']?.toString());
   }
 
   Future<Map<String, dynamic>> _getFromApi(String action) async {
     final userId = widget.user['id'];
     final uri = Uri.parse('$_baseUrl?action=$action&user_id=$userId');
     try {
-      final response = await http.get(uri, headers: _getHeaders());
+      final response = await http.get(uri, headers: await _getHeaders());
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
       }
@@ -64,7 +65,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     try {
       final response = await http.post(
         uri,
-        headers: _getHeaders(),
+        headers: await _getHeaders(),
         body: jsonEncode(body ?? {}),
       );
       if (response.statusCode == 200) {

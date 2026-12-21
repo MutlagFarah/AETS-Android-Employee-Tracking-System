@@ -37,3 +37,19 @@ function getBearerToken() {
 
     return trim(str_replace('Bearer', '', $authHeader));
 }
+
+/**
+ * Resolves the caller from the bearer token.
+ * Returns the user row (id, name, role), or null when the token is missing or unknown.
+ * Endpoints use this instead of trusting a user_id sent by the client.
+ */
+function requireAuthUser($pdo) {
+    $token = getBearerToken();
+    if ($token === '') {
+        return null;
+    }
+    $stmt = $pdo->prepare("SELECT id, name, role FROM users WHERE api_token = :token LIMIT 1");
+    $stmt->execute([':token' => $token]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $user ?: null;
+}

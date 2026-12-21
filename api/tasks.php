@@ -24,6 +24,8 @@ $options = [
     PDO::ATTR_EMULATE_PREPARES   => false,
 ];
 
+require_once __DIR__ . '/auth_helper.php';
+
 try {
     $pdo = new PDO($dsn, $user, $pass, $options);
 } catch (\PDOException $e) {
@@ -33,18 +35,20 @@ try {
 
 // ================= قراءة المتغيرات =================
 $action  = $_GET['action'] ?? '';
-$user_id = $_GET['user_id'] ?? null;
-
 $rawInput = file_get_contents('php://input');
 $postData = json_decode($rawInput, true);
 if (!is_array($postData)) {
     $postData = [];
 }
 
-if (!$user_id) {
-    echo json_encode(['status' => 'error', 'message' => 'رقم المستخدم (user_id) مفقود']);
+// The caller is identified by the bearer token, never by a user_id in the URL.
+$auth_user = requireAuthUser($pdo);
+if ($auth_user === null) {
+    echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
     exit;
 }
+$user_id = (int) $auth_user['id'];
+
 
 switch ($action) {
     // 1. جلب مهام الموظف

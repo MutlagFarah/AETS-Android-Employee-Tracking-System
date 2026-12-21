@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../config/api_config.dart';
 import 'task_detail_screen.dart';
+import '../../services/session.dart';
 
 class TasksScreen extends StatefulWidget {
   final Map<String, dynamic> user;
@@ -31,7 +32,8 @@ class _TasksScreenState extends State<TasksScreen> {
     final uri = Uri.parse('$_baseUrl?action=get_tasks&user_id=$userId');
     
     try {
-      final response = await http.get(uri);
+      final response = await http.get(uri,
+          headers: await Session.authHeaders(fallbackToken: widget.user['api_token']?.toString()));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['status'] == 'success') {

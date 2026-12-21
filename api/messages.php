@@ -38,6 +38,8 @@ $options = [
     PDO::ATTR_EMULATE_PREPARES   => false,
 ];
 
+require_once __DIR__ . '/auth_helper.php';
+
 try {
     $pdo = new PDO($dsn, $user, $pass, $options);
 } catch (\PDOException $e) {
@@ -46,12 +48,14 @@ try {
 
 date_default_timezone_set('Africa/Khartoum');
 $action = $_GET['action'] ?? '';
-$user_id = $_GET['user_id'] ?? null;
 $postData = json_decode(file_get_contents('php://input'), true);
 
-if (!$user_id) {
-    sendJson(['status' => 'error', 'message' => 'رقم المستخدم مفقود']);
+// The caller is identified by the bearer token, never by a user_id in the URL.
+$auth_user = requireAuthUser($pdo);
+if ($auth_user === null) {
+    sendJson(['status' => 'error', 'message' => 'Unauthorized']);
 }
+$user_id = (int) $auth_user['id'];
 
 switch ($action) {
     // 1. جلب قائمة المحادثات
