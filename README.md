@@ -4,6 +4,22 @@ GPS-based attendance and field-task tracking for a company that works across sev
 
 Built as a two-person graduation project (AETS).
 
+## Screenshots
+
+Mobile app:
+
+<p>
+  <img src="screenshots/mobile-login.jpg" width="240" alt="Employee login screen">
+  <img src="screenshots/mobile-attendance.jpg" width="240" alt="Attendance and check-in screen">
+</p>
+
+Web dashboard:
+
+<p>
+  <img src="screenshots/web-login.jpg" width="380" alt="Dashboard sign-in page">
+  <img src="screenshots/web-dashboard.jpg" width="380" alt="Dashboard overview with the task status chart and the attendance map">
+</p>
+
 ## What it does
 
 - **GPS check-in / check-out.** The employee taps check-in in the app. The app reads the device position with `geolocator` (asking for permission and checking that location services are on) and sends latitude and longitude with the request. Each attendance row stores the date, check-in time, check-out time and the coordinates it was recorded at.
